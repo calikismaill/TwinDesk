@@ -494,6 +494,22 @@
     tick();
     voiceStatus();
   }
+  // Dikte on the computer with this phone's microphone: Ctrl+Alt+Shift+M there runs it (a
+  // shortcut, dikte-telefon), the first press starts a take and the next one stops it, transcribes
+  // and pastes it. The button is red in between (what this page asked for; Dikte itself says more).
+  let dikteRec = false;
+  $('b-dikte').addEventListener('pointerdown', (e) => e.preventDefault()); // the keyboard stays as it is
+  $('b-dikte').addEventListener('click', () => {
+    if (opts.mode === 'voice' ? voiceBlocked() : allowed === false) return;
+    tick();
+    if (opts.mode === 'voice') { voiceSync(); vbox.value = ''; vsent = ''; voiceStatus(); }
+    for (const k of ['ControlLeft', 'AltLeft', 'ShiftLeft']) press(k, true);
+    tapKey('KeyM');
+    for (const k of ['ShiftLeft', 'AltLeft', 'ControlLeft']) press(k, false);
+    dropMods();
+    dikteRec = !dikteRec;
+    $('b-dikte').classList.toggle('rec', dikteRec);
+  });
   // Opened (the Overview's Voice typing): the box takes the keyboard straight away.
   setTimeout(() => { if (opts.mode === 'voice') { vbox.focus(); TD.event('keyboard'); } }, 250);
 

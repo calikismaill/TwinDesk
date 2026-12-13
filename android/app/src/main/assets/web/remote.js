@@ -153,6 +153,7 @@
       if ((m.pad === true) !== real) { releaseAll(); real = m.pad === true; } // what's held goes the old way
     } else if (m.t === 'volkey') { // Android's volume keys on the presentation remote: Previous (up) and Next (down)
       if (opts.mode === 'present') slide(m.dir > 0 ? -1 : 1);
+      else if (opts.mode === 'voice') voiceSwitch(m.dir > 0 ? -1 : 1);
       return;
     } else return;
     render();
@@ -465,6 +466,21 @@
     voiceSync();
   });
   vkey('v-clear', voiceClear);
+  // The volume keys on voice typing (volkey): the previous (up) or next (down) window, as
+  // Ctrl+Alt+Shift+PageUp / PageDown, which the computer binds to its own switcher (on KDE a
+  // shortcut running a script that cycles the terminals). The box starts afresh first: its words are
+  // in the window just left, and a fix measured against them would send Backspaces to the new one.
+  function voiceSwitch(step) {
+    if (voiceBlocked()) return;
+    voiceSync();
+    vbox.value = ''; vsent = '';
+    for (const k of ['ControlLeft', 'AltLeft', 'ShiftLeft']) press(k, true);
+    tapKey(step < 0 ? 'PageUp' : 'PageDown');
+    for (const k of ['ShiftLeft', 'AltLeft', 'ControlLeft']) press(k, false);
+    dropMods();
+    tick();
+    voiceStatus();
+  }
   // Opened (the Overview's Voice typing): the box takes the keyboard straight away.
   setTimeout(() => { if (opts.mode === 'voice') { vbox.focus(); TD.event('keyboard'); } }, 250);
 

@@ -217,7 +217,7 @@ class RemoteActivity : ComponentActivity() {
     // The presentation remote: the volume keys go back (up) and forward (down) a slide, as on a clicker.
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
         val dir = when (e.keyCode) { android.view.KeyEvent.KEYCODE_VOLUME_UP -> 1; android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> -1; else -> 0 }
-        if (mode != "present" || dir == 0) return super.dispatchKeyEvent(e)
+        if ((mode != "present" && mode != "voice") || dir == 0) return super.dispatchKeyEvent(e)
         if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) host?.post(JSONObject().put("t", "volkey").put("dir", dir))
         return true
     }

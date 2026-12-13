@@ -20,6 +20,30 @@ const loopback = require('./loopback');
 
 const WAYLAND = process.env.XDG_SESSION_TYPE === 'wayland';
 
+// Wayland: the screen picked in the portal's dialog, remembered across launches (Electron 46's
+// persistMode/restoreToken, the ScreenCast portal's persist_mode 2), so the dialog shows only the
+// first time; one token per mode (Mirror: a monitor, Extend: the virtual one). Kept beside the
+// settings (screen-restore.json); a token the desktop no longer honors brings the dialog back.
+const RESTORE = (() => {
+  const fs = require('fs');
+  const path = require('path');
+  let file = '';
+  try { file = path.join(require('electron').app.getPath('userData'), 'screen-restore.json'); } catch {}
+  const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { return {}; } };
+  const can = WAYLAND && typeof desktopCapturer.getRestoreToken === 'function';
+  return {
+    can,
+    get: (mode) => (can && read()[mode]) || '',
+    set(mode, token) {
+      if (!can || !file || typeof token !== 'string') return;
+      const all = read();
+      if (all[mode] === token) return;
+      if (token) all[mode] = token; else delete all[mode];
+      try { fs.writeFileSync(file, JSON.stringify(all), { mode: 0o600 }); } catch {}
+    },
+  };
+})();
+
 // A display's rectangle in the helper's pixels (Windows has screen.dipToScreenRect; Linux doesn't):
 // X11 works in physical pixels (Electron's DIP × the scale factor); a Wayland compositor's logical
 // pixels are Electron's DIP.
@@ -77,7 +101,13 @@ class PcScreen {
         this._stopSend(true);
         if (live) this._retryLater(); else this._failedBeforeLive('The screen couldn’t be captured. Start sharing again.');
       }
-      if (s.status === 'live') { this.live = true; this.retries = 0; if (this.retryTimer) clearTimeout(this.retryTimer); }
+      if (s.status === 'live') {
+        this.live = true; this.retries = 0; if (this.retryTimer) clearTimeout(this.retryTimer);
+        // The newest token works next time: read once the stream runs (Electron's advice).
+        if (RESTORE.can && this.sending && this.sending.sourceId) {
+          try { RESTORE.set(this.sending.mode, desktopCapturer.getRestoreToken(this.sending.sourceId)); } catch {}
+        }
+      }
       this.onChange();
     });
     this.sender.on('stats', (session, st) => {
@@ -268,7 +298,20 @@ class PcScreen {
     if (WAYLAND && this.mode === 'extend' && this.popup) this.popup('away', 'Choose “Virtual remote monitor” to extend onto {name}');
     let sources;
     try {
-      sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+      const opts = { types: ['screen'], thumbnailSize: { width: 0, height: 0 } };
+      if (RESTORE.can) {
+        opts.persistMode = 'persistent';
+        const token = RESTORE.get(this.mode);
+        if (token) opts.restoreToken = token;
+      }
+      try {
+        sources = await desktopCapturer.getSources(opts);
+      } catch (e) {
+        if (!opts.restoreToken) throw e;
+        RESTORE.set(this.mode, ''); // not a token the desktop issued: forget it, and ask
+        delete opts.restoreToken;
+        sources = await desktopCapturer.getSources(opts);
+      }
     } catch (e) {
       sources = [];
     }
@@ -288,7 +331,7 @@ class PcScreen {
     const mbps = this.cfg.mbps; // Share screen › Quality, for phones too
     const session = this.sender.start({ sourceId: src.id, width, height, detailSource: !WAYLAND ? { width: rect.width, height: rect.height } : null, mbps, fps, steady, audio: false, audioLabel: audio, offer: { kind: 'screen', width, height } }); // its size: a viewer shapes its window to it (#255)
     this.live = false;
-    this.sending = { session, displayId: d.id, rect, key, loop: !!audio };
+    this.sending = { session, displayId: d.id, rect, key, loop: !!audio, sourceId: src.id, mode: this.mode };
     this.stats = null;
     Object.assign(this.status, { status: 'starting', error: '', name: d.label || src.name, width: rect.width, height: rect.height });
   }

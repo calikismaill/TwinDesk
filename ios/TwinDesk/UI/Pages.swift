@@ -101,6 +101,7 @@ struct ViewerScreen: View {
     @State private var host: WebHost?
     @State private var bar = true
     @State private var keyboard = false
+    @State private var dikteRec = false // Dikte recording there, as this button last asked
     @State private var seenOn = false
     @State private var hide: DispatchWorkItem?
     // As the computers' phone windows and Android's side rail: Auto-rotate (off: held the way it is
@@ -162,6 +163,15 @@ struct ViewerScreen: View {
                     s.setOpt("screen.touchpad", !s.touchpad)
                 }
                 barButton(tr("Keyboard"), icon: "keyboard", selected: keyboard) { keyboard.toggle() }
+                // Dikte on the computer with this phone's microphone (Ctrl+Alt+Shift+M there, dikte-telefon):
+                // the first tap starts a take, the next stops it; the text lands where the cursor is.
+                barButton(tr("Dikte"), icon: dikteRec ? "mic.fill" : "mic", selected: dikteRec) {
+                    let mods = [("ControlLeft", 2), ("AltLeft", 6), ("ShiftLeft", 7)]
+                    for (k, m) in mods { s.key(k, true, mods: m) }
+                    s.key("KeyM", true, mods: 7); s.key("KeyM", false)
+                    for (k, _) in mods.reversed() { s.key(k, false) }
+                    dikteRec.toggle()
+                }
                 barButton(tr("Auto-rotate"), icon: autoRotate ? "arrow.triangle.2.circlepath" : "lock.rotation", selected: autoRotate) {
                     autoRotate.toggle()
                     if autoRotate { Orientation.free() } else { Orientation.lockAsNow() }

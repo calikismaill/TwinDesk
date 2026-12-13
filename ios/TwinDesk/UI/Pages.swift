@@ -132,8 +132,17 @@ struct ViewerScreen: View {
             core.screen.attach(h)
             if !autoRotate { Orientation.lockAsNow() }
             autoHide()
+            // The volume buttons: the computer's previous (up) or next (down) window, as on the Remote.
+            VolumeKeys.shared.start { [weak s = core.screen] dir in
+                guard let s else { return }
+                for k in ["ControlLeft", "AltLeft", "ShiftLeft"] { s.key(k, true) }
+                let k = dir > 0 ? "PageUp" : "PageDown"
+                s.key(k, true); s.key(k, false)
+                for k in ["ShiftLeft", "AltLeft", "ControlLeft"] { s.key(k, false) }
+            }
         }
         .onDisappear {
+            VolumeKeys.shared.stop()
             if let h = host { core.screen.detach(h); h.destroy() }
             host = nil
             if !autoRotate { Orientation.free() }

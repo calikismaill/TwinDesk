@@ -139,7 +139,14 @@ final class Screen: Feature {
 
     func typeText(_ text: String) {
         for ch in text {
-            if let (code, shift) = Keys.forChar(ch) {
+            // A Turkish Q computer (remote.js TRQ): the key that types it there, AltRight for AltGr.
+            if let (code, m) = Keys.forCharTR(ch) {
+                if m & 2 != 0 { key("AltRight", true) }
+                if m & 1 != 0 { key("ShiftLeft", true) }
+                key(code, true); key(code, false)
+                if m & 1 != 0 { key("ShiftLeft", false) }
+                if m & 2 != 0 { key("AltRight", false) }
+            } else if let (code, shift) = Keys.forChar(ch) {
                 if shift { key("ShiftLeft", true) }
                 key(code, true); key(code, false)
                 if shift { key("ShiftLeft", false) }
@@ -197,6 +204,17 @@ enum Keys {
     private static let shifted = Array("~!@#$%^&*()_+{}|:\"<>?")
     private static let codes = ["Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0",
                                 "Minus", "Equal", "BracketLeft", "BracketRight", "Backslash", "Semicolon", "Quote", "Comma", "Period", "Slash"]
+
+    // xkb's tr layout (xkbcli how-to-type --layout tr): character -> (code, 1 Shift | 2 AltGr).
+    // UserDefaults "keys.layout" = "us" types the US keys instead.
+    private static let trq: [Character: (String, Int)] = [" ": ("Space", 0), "!": ("Digit1", 1), "\"": ("Backquote", 0), "#": ("Digit3", 2), "$": ("Digit4", 2), "%": ("Digit5", 1), "&": ("Digit6", 1), "'": ("Digit2", 1), "(": ("Digit8", 1), ")": ("Digit9", 1), "*": ("Minus", 0), "+": ("Digit4", 1), ",": ("Backslash", 0), "-": ("Equal", 0), ".": ("Slash", 0), "/": ("Digit7", 1), "0": ("Digit0", 0), "1": ("Digit1", 0), "2": ("Digit2", 0), "3": ("Digit3", 0), "4": ("Digit4", 0), "5": ("Digit5", 0), "6": ("Digit6", 0), "7": ("Digit7", 0), "8": ("Digit8", 0), "9": ("Digit9", 0), ":": ("Slash", 1), ";": ("Backslash", 1), "<": ("IntlBackslash", 0), "=": ("Digit0", 1), ">": ("IntlBackslash", 1), "?": ("Minus", 1), "@": ("KeyQ", 2), "A": ("KeyA", 1), "B": ("KeyB", 1), "C": ("KeyC", 1), "D": ("KeyD", 1), "E": ("KeyE", 1), "F": ("KeyF", 1), "G": ("KeyG", 1), "H": ("KeyH", 1), "I": ("KeyI", 1), "J": ("KeyJ", 1), "K": ("KeyK", 1), "L": ("KeyL", 1), "M": ("KeyM", 1), "N": ("KeyN", 1), "O": ("KeyO", 1), "P": ("KeyP", 1), "Q": ("KeyQ", 1), "R": ("KeyR", 1), "S": ("KeyS", 1), "T": ("KeyT", 1), "U": ("KeyU", 1), "V": ("KeyV", 1), "W": ("KeyW", 1), "X": ("KeyX", 1), "Y": ("KeyY", 1), "Z": ("KeyZ", 1), "[": ("Digit8", 2), "\\": ("Minus", 2), "]": ("Digit9", 2), "^": ("Digit3", 1), "_": ("Equal", 1), "`": ("Backslash", 2), "a": ("KeyA", 0), "b": ("KeyB", 0), "c": ("KeyC", 0), "d": ("KeyD", 0), "e": ("KeyE", 0), "f": ("KeyF", 0), "g": ("KeyG", 0), "h": ("KeyH", 0), "i": ("Quote", 0), "j": ("KeyJ", 0), "k": ("KeyK", 0), "l": ("KeyL", 0), "m": ("KeyM", 0), "n": ("KeyN", 0), "o": ("KeyO", 0), "p": ("KeyP", 0), "q": ("KeyQ", 0), "r": ("KeyR", 0), "s": ("KeyS", 0), "t": ("KeyT", 0), "u": ("KeyU", 0), "v": ("KeyV", 0), "w": ("KeyW", 0), "x": ("KeyX", 0), "y": ("KeyY", 0), "z": ("KeyZ", 0), "{": ("Digit7", 2), "|": ("Equal", 2), "}": ("Digit0", 2), "~": ("BracketRight", 2), "ç": ("Period", 0), "ğ": ("BracketLeft", 0), "ı": ("KeyI", 0), "ö": ("Comma", 0), "ş": ("Semicolon", 0), "ü": ("BracketRight", 0), "Ç": ("Period", 1), "Ğ": ("BracketLeft", 1), "İ": ("Quote", 1), "Ö": ("Comma", 1), "Ş": ("Semicolon", 1), "Ü": ("BracketRight", 1), "â": ("KeyA", 2), "î": ("KeyI", 2), "û": ("KeyU", 2), "Â": ("KeyA", 3), "Î": ("KeyI", 3), "Û": ("KeyU", 3), "é": ("Backquote", 1), "€": ("KeyE", 2), "£": ("Digit2", 2), "½": ("Digit5", 2)]
+    static func forCharTR(_ ch: Character) -> (String, Int)? {
+        if UserDefaults.standard.string(forKey: "keys.layout") == "us" { return nil }
+        if ch == "\n" || ch == "\r" { return ("Enter", 0) }
+        if ch == "\t" { return ("Tab", 0) }
+        let quotes: [Character: Character] = ["\u{2019}": "'", "\u{2018}": "'", "\u{201C}": "\"", "\u{201D}": "\"", "\u{00A0}": " "]
+        return trq[quotes[ch] ?? ch]
+    }
 
     static func forChar(_ ch: Character) -> (String, Bool)? {
         if ch.isASCII, ch.isLetter { return ("Key\(ch.uppercased())", ch.isUppercase) }

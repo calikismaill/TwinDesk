@@ -346,7 +346,18 @@
   const SHIFTED = '~!@#$%^&*()_+{}|:"<>?';
   const PLAIN = '`1234567890-=[]\\;\',./';
   const CODES = ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Period', 'Slash'];
+  // The computer's keyboard layout: 'tr' (Turkish Q) or 'us'. Linux on Wayland can't type text
+  // (remote.text), so on a Turkish Q computer each character goes as the key that types it there
+  // (made from xkb's tr layout with xkbcli how-to-type): ş, ğ, ü, ö, ç, ı, İ included, and AltGr
+  // (AltRight) for @, €… localStorage 'td.layout' = 'us' goes back to the US keys.
+  const TRQ = {" ":["Space",0],"!":["Digit1",1],"\"":["Backquote",0],"#":["Digit3",2],"$":["Digit4",2],"%":["Digit5",1],"&":["Digit6",1],"'":["Digit2",1],"(":["Digit8",1],")":["Digit9",1],"*":["Minus",0],"+":["Digit4",1],",":["Backslash",0],"-":["Equal",0],".":["Slash",0],"/":["Digit7",1],"0":["Digit0",0],"1":["Digit1",0],"2":["Digit2",0],"3":["Digit3",0],"4":["Digit4",0],"5":["Digit5",0],"6":["Digit6",0],"7":["Digit7",0],"8":["Digit8",0],"9":["Digit9",0],":":["Slash",1],";":["Backslash",1],"<":["IntlBackslash",0],"=":["Digit0",1],">":["IntlBackslash",1],"?":["Minus",1],"@":["KeyQ",2],"A":["KeyA",1],"B":["KeyB",1],"C":["KeyC",1],"D":["KeyD",1],"E":["KeyE",1],"F":["KeyF",1],"G":["KeyG",1],"H":["KeyH",1],"I":["KeyI",1],"J":["KeyJ",1],"K":["KeyK",1],"L":["KeyL",1],"M":["KeyM",1],"N":["KeyN",1],"O":["KeyO",1],"P":["KeyP",1],"Q":["KeyQ",1],"R":["KeyR",1],"S":["KeyS",1],"T":["KeyT",1],"U":["KeyU",1],"V":["KeyV",1],"W":["KeyW",1],"X":["KeyX",1],"Y":["KeyY",1],"Z":["KeyZ",1],"[":["Digit8",2],"\\":["Minus",2],"]":["Digit9",2],"^":["Digit3",1],"_":["Equal",1],"`":["Backslash",2],"a":["KeyA",0],"b":["KeyB",0],"c":["KeyC",0],"d":["KeyD",0],"e":["KeyE",0],"f":["KeyF",0],"g":["KeyG",0],"h":["KeyH",0],"i":["Quote",0],"j":["KeyJ",0],"k":["KeyK",0],"l":["KeyL",0],"m":["KeyM",0],"n":["KeyN",0],"o":["KeyO",0],"p":["KeyP",0],"q":["KeyQ",0],"r":["KeyR",0],"s":["KeyS",0],"t":["KeyT",0],"u":["KeyU",0],"v":["KeyV",0],"w":["KeyW",0],"x":["KeyX",0],"y":["KeyY",0],"z":["KeyZ",0],"{":["Digit7",2],"|":["Equal",2],"}":["Digit0",2],"~":["BracketRight",2],"ç":["Period",0],"ğ":["BracketLeft",0],"ı":["KeyI",0],"ö":["Comma",0],"ş":["Semicolon",0],"ü":["BracketRight",0],"Ç":["Period",1],"Ğ":["BracketLeft",1],"İ":["Quote",1],"Ö":["Comma",1],"Ş":["Semicolon",1],"Ü":["BracketRight",1],"â":["KeyA",2],"î":["KeyI",2],"û":["KeyU",2],"Â":["KeyA",3],"Î":["KeyI",3],"Û":["KeyU",3],"é":["Backquote",1],"€":["KeyE",2],"£":["Digit2",2],"½":["Digit5",2]};
+  const kbLayout = () => { try { return localStorage.getItem('td.layout') || 'tr'; } catch (_) { return 'tr'; } };
   function keyFor(ch) {
+    if (kbLayout() === 'tr') {
+      if (ch === '\n') return { code: 'Enter', shift: false };
+      const t = TRQ[{ '\u2019': "'", '\u2018': "'", '\u201c': '"', '\u201d': '"', '\u00a0': ' ' }[ch] || ch]; // Dictation's curly quotes
+      return t ? { code: t[0], shift: (t[1] & 1) !== 0, altgr: (t[1] & 2) !== 0 } : null;
+    }
     if (/^[a-z]$/.test(ch)) return { code: `Key${ch.toUpperCase()}`, shift: false };
     if (/^[A-Z]$/.test(ch)) return { code: `Key${ch}`, shift: true };
     if (ch === ' ') return { code: 'Space', shift: false };
@@ -357,10 +368,12 @@
     if (i >= 0) return { code: CODES[i], shift: true };
     return null;
   }
-  function type(code, shift) {
+  function type(code, shift, altgr) {
+    if (altgr) press('AltRight', true);
     if (shift) press('ShiftLeft', true);
     tapKey(code);
     if (shift) press('ShiftLeft', false);
+    if (altgr) press('AltRight', false);
     dropMods();
   }
   // The soft keyboard composes in the field (Gboard, Samsung Keyboard: "h", "he", "hel", then
@@ -386,7 +399,7 @@
       const k = keyFor(ch);
       if (k) {
         flush();
-        type(k.code, k.shift);
+        type(k.code, k.shift, k.altgr);
       } else if (asText(ch)) text += ch;
     }
     flush();
@@ -423,7 +436,7 @@
     const flush = () => { if (text) send({ t: 'remote.text', text }); text = ''; };
     for (const ch of v.slice(i)) {
       const k = keyFor(ch);
-      if (k) { flush(); type(k.code, k.shift); } else if (asText(ch)) { text += ch; if (text.length >= 60) flush(); }
+      if (k) { flush(); type(k.code, k.shift, k.altgr); } else if (asText(ch)) { text += ch; if (text.length >= 60) flush(); }
     }
     flush();
     if (v !== vsent) { vlast = Date.now(); tick(); }

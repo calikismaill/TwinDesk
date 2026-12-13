@@ -166,10 +166,10 @@ struct ViewerScreen: View {
                 // Dikte on the computer with this phone's microphone (Ctrl+Alt+Shift+M there, dikte-telefon):
                 // the first tap starts a take, the next stops it; the text lands where the cursor is.
                 barButton(tr("Dikte"), icon: dikteRec ? "mic.fill" : "mic", selected: dikteRec) {
-                    let mods = [("ControlLeft", 2), ("AltLeft", 6), ("ShiftLeft", 7)]
-                    for (k, m) in mods { s.key(k, true, mods: m) }
-                    s.key("KeyM", true, mods: 7); s.key("KeyM", false)
-                    for (k, _) in mods.reversed() { s.key(k, false) }
+                    let mods = ["ControlLeft", "AltLeft", "ShiftLeft"]
+                    for k in mods { s.key(k, true) }
+                    s.key("KeyM", true); s.key("KeyM", false)
+                    for k in mods.reversed() { s.key(k, false) }
                     dikteRec.toggle()
                 }
                 barButton(tr("Auto-rotate"), icon: autoRotate ? "arrow.triangle.2.circlepath" : "lock.rotation", selected: autoRotate) {

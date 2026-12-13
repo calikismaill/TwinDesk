@@ -103,7 +103,10 @@ require('../shared/watchdog.js').start(app); // a main thread stuck for good (a 
 // Encoder setting works on the next share. One enable-features switch for the app: Chromium keeps only the last one.
 {
   const codec = require('../shared/screencodec.js');
-  const on = codec.features(['WebRTCPipeWireCapturer']);
+  // The screen encoded on the graphics card (VA-API), as Sunshine does: far less CPU and delay than
+  // software H.264. TWINDESK_NO_VAAPI=1 goes back to software.
+  const vaapi = process.env.TWINDESK_NO_VAAPI === '1' ? [] : ['AcceleratedVideoEncoder', 'VaapiVideoEncoder', 'VaapiOnNvidiaGPUs'];
+  const on = codec.features(['WebRTCPipeWireCapturer', ...vaapi]);
   if (on) app.commandLine.appendSwitch('enable-features', on);
 }
 require('../shared/gpufallback.js').start(app); // a Wayland GPU crash loop: start again through XWayland

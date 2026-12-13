@@ -153,7 +153,7 @@
       if ((m.pad === true) !== real) { releaseAll(); real = m.pad === true; } // what's held goes the old way
     } else if (m.t === 'volkey') { // Android's volume keys on the presentation remote: Previous (up) and Next (down)
       if (opts.mode === 'present') slide(m.dir > 0 ? -1 : 1);
-      else if (opts.mode === 'voice') voiceSwitch(m.dir > 0 ? -1 : 1);
+      else if (opts.mode === 'voice' || opts.mode === 'pad' || opts.mode === 'air') voiceSwitch(m.dir > 0 ? -1 : 1);
       return;
     } else return;
     render();
@@ -483,10 +483,10 @@
   // Ctrl+Alt+Shift+PageUp / PageDown, which the computer binds to its own switcher (on KDE a
   // shortcut running a script that cycles the terminals). The box starts afresh first: its words are
   // in the window just left, and a fix measured against them would send Backspaces to the new one.
+  // The touchpad and the air mouse do the same (their keyboard box starts afresh too).
   function voiceSwitch(step) {
-    if (voiceBlocked()) return;
-    voiceSync();
-    vbox.value = ''; vsent = '';
+    if (opts.mode === 'voice' ? voiceBlocked() : allowed === false) return;
+    if (opts.mode === 'voice') { voiceSync(); vbox.value = ''; vsent = ''; } else { kbd.value = ''; sent = ''; }
     for (const k of ['ControlLeft', 'AltLeft', 'ShiftLeft']) press(k, true);
     tapKey(step < 0 ? 'PageUp' : 'PageDown');
     for (const k of ['ShiftLeft', 'AltLeft', 'ControlLeft']) press(k, false);
@@ -500,15 +500,24 @@
   // A hardware keyboard on the phone (and the soft keyboard's Backspace or Enter on an empty field):
   // its keys as they are; the field doesn't change, so nothing is sent twice.
   const keyCode = (e) => e.code || ({ Backspace: 'Backspace', Enter: 'Enter' })[e.key] || '';
+  // A printable character without Ctrl, Alt or Cmd (those stay keys: Ctrl+C).
+  const isChar = (e) => typeof e.key === 'string' && [...e.key].length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
   window.addEventListener('keydown', (e) => {
     if (editing || e.target === vbox) return; // typing a button's label (Edit), or into the voice box (its own changes go)
     if (!keyCode(e) || e.keyCode === 229 || e.isComposing || e.repeat) return; // composing: see input
+    if (isChar(e)) { // a character: as the key that types it on the computer's layout (keyFor)
+      if (e.target === kbd) return; // the soft keyboard's box: its input event sends it (sync)
+      const k = keyFor(e.key);
+      if (k) { e.preventDefault(); type(k.code, k.shift, k.altgr); }
+      return;
+    }
     e.preventDefault();
     press(keyCode(e), true);
   });
   window.addEventListener('keyup', (e) => {
     if (editing || e.target === vbox) return; // typing a button's label (Edit), or into the voice box
     if (!keyCode(e) || e.keyCode === 229 || e.isComposing) return;
+    if (isChar(e)) return; // typed whole on keydown (or by the box's input)
     e.preventDefault();
     press(keyCode(e), false);
   });

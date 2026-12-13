@@ -373,6 +373,7 @@ struct RemoteView: View {
 
 // The Remote page itself, full screen.
 struct RemoteScreen: View {
+    static let volumeModes: Set<String> = ["voice", "pad", "air"]
     @EnvironmentObject var core: Core
     @EnvironmentObject var ui: AppUI
     let mode: String
@@ -401,13 +402,13 @@ struct RemoteScreen: View {
                 }
             }
             core.remote.attach(h, mode: mode)
-            // Voice typing: the volume buttons switch the computer's window (remote.js voiceSwitch).
-            if mode == "voice" { VolumeKeys.shared.start { [weak h] dir in h?.post(["t": "volkey", "dir": dir]) } }
+            // Voice typing, the touchpad and the air mouse: the volume buttons switch the computer's window (remote.js voiceSwitch).
+            if Self.volumeModes.contains(mode) { VolumeKeys.shared.start { [weak h] dir in h?.post(["t": "volkey", "dir": dir]) } }
             if mode == "gamepad" { Orientation.landscape() }
             Awake.hold("remote", true)
         }
         .onDisappear {
-            if mode == "voice" { VolumeKeys.shared.stop() }
+            if Self.volumeModes.contains(mode) { VolumeKeys.shared.stop() }
             if let h = host { core.remote.detach(h); h.destroy() }
             host = nil
             Orientation.free()

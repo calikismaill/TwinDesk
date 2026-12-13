@@ -8,7 +8,7 @@ html, body {
 }
 button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0; touch-action: none; }
 button.down, button.on { background: var(--accent); border-color: var(--accent); }
-body:not(.pad):not(.air):not(.voice) .dikte-only, body:not(.pad):not(.air) .kbd-only, body:not(.pad) .pad-only, body:not(.gamepad) .game-only, body:not(.voice) .voice-only, body:not(.air) .air-only, body:not(.present) .present-only { display: none !important; }
+body:not(.pad):not(.air) .kbd-only, body:not(.pad) .pad-only, body:not(.gamepad) .game-only, body:not(.voice) .voice-only, body:not(.air) .air-only, body:not(.present) .present-only { display: none !important; }
 
 #top { position: fixed; top: 0; left: 0; right: 0; height: calc(48px + var(--st)); display: flex; align-items: center; gap: 8px; padding: var(--st) calc(10px + var(--sr)) 0 calc(14px + var(--sl)); box-sizing: border-box; background: var(--card); z-index: 2; }
 #name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -107,7 +107,7 @@ body.editing #top, body.editing #note, body.editing #pad-note { display: none !i
 
 /* ---- voice typing: a real box at the top (the keyboard comes up under it), the keys a box can't send ---- */
 body.voice { touch-action: auto; }
-#voice-view { position: fixed; top: calc(48px + var(--st)); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px calc(14px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl)); box-sizing: border-box; overflow-y: auto; }
+#voice-view { position: fixed; top: calc(48px + var(--st)); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px calc(14px + var(--sr)) calc(78px + var(--sb)) calc(14px + var(--sl)); box-sizing: border-box; overflow-y: auto; }
 #voice-card { flex: 1 1 auto; min-height: 140px; max-height: 46vh; display: flex; flex-direction: column; border-radius: 20px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
 #voice-card:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22); }
 #voice { flex: 1; width: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: 20px/1.45 system-ui, sans-serif; padding: 16px 18px 6px;
@@ -157,6 +157,37 @@ body.voice { touch-action: auto; }
 #motion-ask p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
 #motion-ask button { height: 40px; padding: 0 18px; background: var(--accent); border-color: var(--accent); touch-action: manipulation; }
 
-/* Dikte: the microphone button; red while this phone has Dikte recording there */
-#b-dikte { display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
-#b-dikte.rec { background: #d93025; border-color: #d93025; color: #fff; }
+/* Dikte: floating thumb-reachable microphone button at bottom (away from top Close);
+   red while this phone has Dikte recording there. */
+#b-dikte {
+  position: fixed;
+  right: calc(16px + var(--sr));
+  bottom: calc(16px + var(--sb));
+  z-index: 4;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(28, 28, 30, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  touch-action: manipulation;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+#b-dikte:active { transform: scale(0.93); }
+#b-dikte.rec {
+  background: #d93025;
+  border-color: #ff6b60;
+  box-shadow: 0 4px 20px rgba(217, 48, 37, 0.55);
+}
+body.pad #b-dikte { bottom: calc(88px + var(--sb)); }
+body.air #b-dikte { bottom: calc(96px + var(--sb)); }
+body.present #b-dikte { bottom: calc(96px + var(--sb)); }
+body.gamepad #b-dikte { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--sb)); }
+body.gamepad #b-dikte:active { transform: translateX(-50%) scale(0.93); }
+body.editing #b-dikte { display: none !important; }

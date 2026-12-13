@@ -151,9 +151,10 @@
       voiceWhy = typeof m.voiceWhy === 'string' ? m.voiceWhy : '';
       if (opts.mode === 'voice' ? voiceBlocked() : !allowed) releaseAll();
       if ((m.pad === true) !== real) { releaseAll(); real = m.pad === true; } // what's held goes the old way
-    } else if (m.t === 'volkey') { // Android's volume keys on the presentation remote: Previous (up) and Next (down)
-      if (opts.mode === 'present') slide(m.dir > 0 ? -1 : 1);
-      else if (opts.mode === 'voice' || opts.mode === 'pad' || opts.mode === 'air') voiceSwitch(m.dir > 0 ? -1 : 1);
+    } else if (m.t === 'volkey') { // Volume keys: Dikte, window/terminal switcher, or slides
+      if (m.action === 'dikte') toggleDikte();
+      else if (opts.mode === 'present' && !m.scope) slide(m.dir > 0 ? -1 : 1);
+      else voiceSwitch(m.dir > 0 ? -1 : 1, m.scope);
       return;
     } else return;
     render();
@@ -484,11 +485,12 @@
   // shortcut running a script that cycles the terminals). The box starts afresh first: its words are
   // in the window just left, and a fix measured against them would send Backspaces to the new one.
   // The touchpad and the air mouse do the same (their keyboard box starts afresh too).
-  function voiceSwitch(step) {
+  function voiceSwitch(step, scope) {
     if (opts.mode === 'voice' ? voiceBlocked() : allowed === false) return;
     if (opts.mode === 'voice') { voiceSync(); vbox.value = ''; vsent = ''; } else { kbd.value = ''; sent = ''; }
     for (const k of ['ControlLeft', 'AltLeft', 'ShiftLeft']) press(k, true);
-    tapKey(step < 0 ? 'PageUp' : 'PageDown');
+    const key = scope === 'windows' ? (step < 0 ? 'Home' : 'End') : (step < 0 ? 'PageUp' : 'PageDown');
+    tapKey(key);
     for (const k of ['ShiftLeft', 'AltLeft', 'ControlLeft']) press(k, false);
     dropMods();
     tick();
@@ -496,12 +498,10 @@
   }
   // Dikte on the computer with this phone's microphone: Ctrl+Alt+Shift+M there runs it (a
   // shortcut, dikte-telefon), the first press starts a take and the next one stops it, transcribes
-  // and pastes it. The button is red in between (what this page asked for; Dikte itself says more).
+  // and pastes it. The button is red in between and gives strong haptic feedback.
   let dikteRec = false;
-  $('b-dikte').addEventListener('pointerdown', (e) => e.preventDefault()); // the keyboard stays as it is
-  $('b-dikte').addEventListener('click', () => {
+  function toggleDikte() {
     if (opts.mode === 'voice' ? voiceBlocked() : allowed === false) return;
-    tick();
     if (opts.mode === 'voice') { voiceSync(); vbox.value = ''; vsent = ''; voiceStatus(); }
     for (const k of ['ControlLeft', 'AltLeft', 'ShiftLeft']) press(k, true);
     tapKey('KeyM');
@@ -509,7 +509,10 @@
     dropMods();
     dikteRec = !dikteRec;
     $('b-dikte').classList.toggle('rec', dikteRec);
-  });
+    try { if (TD.dikteHaptic) TD.dikteHaptic(dikteRec); else TD.haptic(); } catch (_) { tick(); }
+  }
+  $('b-dikte').addEventListener('pointerdown', (e) => e.preventDefault()); // the keyboard stays as it is
+  $('b-dikte').addEventListener('click', toggleDikte);
   // Opened (the Overview's Voice typing): the box takes the keyboard straight away.
   setTimeout(() => { if (opts.mode === 'voice') { vbox.focus(); TD.event('keyboard'); } }, 250);
 

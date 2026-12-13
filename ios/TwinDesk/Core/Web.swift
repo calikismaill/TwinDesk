@@ -29,6 +29,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKU
         ready: () => post({ k: 'ready' }),
         playing: (w, h) => post({ k: 'playing', w, h }),
         haptic: () => post({ k: 'haptic' }),
+        dikteHaptic: (on) => post({ k: 'dikteHaptic', on: !!on }),
         tick: () => post({ k: 'tick' }),
         event: (name) => post({ k: 'event', name: String(name) }),
         setPad: (id, code) => post({ k: 'setPad', id: String(id), code: String(code) }),
@@ -123,6 +124,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKU
         case "playing":
             onEvent("playing", ["w": (o["w"] as? NSNumber)?.intValue ?? 0, "h": (o["h"] as? NSNumber)?.intValue ?? 0])
         case "haptic": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case "dikteHaptic": VolumeKeys.dikteHaptic(recording: (o["on"] as? Bool) ?? true)
         case "tick": UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
         case "event": onEvent((o["name"] as? String) ?? "", nil)
         case "setPad": core.remote.setPad((o["id"] as? String) ?? "", (o["code"] as? String) ?? "")

@@ -8,10 +8,27 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
+enum VolumeMode: String, CaseIterable, Identifiable {
+    case windows, terminals, dikte
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .windows:   return tr("Pencereler")
+        case .terminals: return tr("Terminaller")
+        case .dikte:     return tr("Dikte")
+        }
+    }
+    static var current: VolumeMode {
+        VolumeMode(rawValue: UserDefaults.standard.string(forKey: "volume.mode") ?? "") ?? .windows
+    }
+}
+
 final class VolumeKeys: NSObject {
     static let shared = VolumeKeys()
 
     private var onPress: ((Int) -> Void)?
+    private var onDouble: (() -> Void)?
+    private var pendingWork: DispatchWorkItem?
     private var watch: NSKeyValueObservation?
     private var volumeView: MPVolumeView?
     private var keepAlive: Timer?
@@ -19,9 +36,24 @@ final class VolumeKeys: NSObject {
     private var before: Float = 0.5 // the volume when started, put back on stop
     private var on = false
 
+    static func dikteHaptic(recording: Bool) {
+        if recording {
+            let g = UIImpactFeedbackGenerator(style: .heavy)
+            g.prepare()
+            g.impactOccurred(intensity: 1.0)
+        } else {
+            let g = UINotificationFeedbackGenerator()
+            g.prepare()
+            g.notificationOccurred(.success)
+        }
+    }
+
     /// Watches the buttons; `press` gets +1 for up, -1 for down (main thread).
-    func start(_ press: @escaping (Int) -> Void) {
+    /// When `onDouble` is set, two presses within 0.35 s fire `onDouble` instead of `press`.
+    func start(_ press: @escaping (Int) -> Void, onDouble: (() -> Void)? = nil) {
+        pendingWork?.cancel(); pendingWork = nil
         onPress = press
+        self.onDouble = onDouble
         guard !on else { return }
         on = true
         let s = AVAudioSession.sharedInstance()
@@ -53,7 +85,9 @@ final class VolumeKeys: NSObject {
     func stop() {
         guard on else { return }
         on = false
+        pendingWork?.cancel(); pendingWork = nil
         onPress = nil
+        onDouble = nil
         watch?.invalidate(); watch = nil
         keepAlive?.invalidate(); keepAlive = nil
         NotificationCenter.default.removeObserver(self)
@@ -65,8 +99,24 @@ final class VolumeKeys: NSObject {
 
     private func changed(_ now: Float) {
         guard on, abs(now - base) > 0.001 else { return } // our own putting back
-        onPress?(now > base ? 1 : -1)
+        let dir = now > base ? 1 : -1
         setVolume(base)
+        if let dbl = onDouble {
+            if let work = pendingWork {
+                work.cancel()
+                pendingWork = nil
+                dbl()
+            } else {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.pendingWork = nil
+                    self?.onPress?(dir)
+                }
+                pendingWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+            }
+        } else {
+            onPress?(dir)
+        }
     }
 
     @objc private func reactivate() {

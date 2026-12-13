@@ -102,6 +102,8 @@ struct ViewerScreen: View {
     @State private var bar = true
     @State private var keyboard = false
     @State private var dikteRec = false // Dikte recording there, as this button last asked
+    @State private var dikteOffset: CGSize = .zero
+    @GestureState private var dikteDrag: CGSize = .zero
     @State private var seenOn = false
     @State private var hide: DispatchWorkItem?
     // As the computers' phone windows and Android's side rail: Auto-rotate (off: held the way it is
@@ -122,6 +124,38 @@ struct ViewerScreen: View {
                 .padding(.horizontal, 30).padding(.bottom, 14).contentShape(Rectangle())
                 .onTapGesture { bar.toggle(); autoHide() }
             if bar { barView.padding(.top, 26).transition(.opacity) }
+            // Floating draggable Dikte button in the bottom-right thumb zone (far from top bar Close).
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    ZStack {
+                        Circle().fill(.ultraThinMaterial)
+                        if dikteRec { Circle().fill(Color(red: 0.85, green: 0.19, blue: 0.15)) }
+                        Circle().stroke(dikteRec ? Color.red.opacity(0.9) : Color.white.opacity(0.3), lineWidth: 1.5)
+                        Image(systemName: dikteRec ? "mic.fill" : "mic")
+                            .font(.system(size: 23, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 56, height: 56)
+                    .shadow(color: dikteRec ? Color.red.opacity(0.5) : Color.black.opacity(0.45), radius: 10, y: 4)
+                    .environment(\.colorScheme, .dark)
+                    .contentShape(Circle())
+                    .accessibilityLabel(tr("Dikte"))
+                    .offset(x: dikteOffset.width + dikteDrag.width, y: dikteOffset.height + dikteDrag.height)
+                    .onTapGesture { toggleDikte() }
+                    .gesture(
+                        DragGesture(minimumDistance: 12)
+                            .updating($dikteDrag) { val, state, _ in state = val.translation }
+                            .onEnded { val in
+                                dikteOffset.width += val.translation.width
+                                dikteOffset.height += val.translation.height
+                            }
+                    )
+                }
+                .padding(.trailing, 20)
+                .padding(.bottom, 22)
+            }
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
@@ -132,13 +166,20 @@ struct ViewerScreen: View {
             core.screen.attach(h)
             if !autoRotate { Orientation.lockAsNow() }
             autoHide()
-            // The volume buttons: the computer's previous (up) or next (down) window, as on the Remote.
-            VolumeKeys.shared.start { [weak s = core.screen] dir in
-                guard let s else { return }
-                for k in ["ControlLeft", "AltLeft", "ShiftLeft"] { s.key(k, true) }
-                let k = dir > 0 ? "PageUp" : "PageDown"
-                s.key(k, true); s.key(k, false)
-                for k in ["ShiftLeft", "AltLeft", "ControlLeft"] { s.key(k, false) }
+            // Volume buttons: configured in Settings (windows, terminals, or single-press Dikte).
+            // In windows/terminals mode, a double-press toggles Dikte.
+            let vmode = VolumeMode.current
+            if vmode == .dikte {
+                VolumeKeys.shared.start { _ in toggleDikte() }
+            } else {
+                VolumeKeys.shared.start({ [weak s = core.screen] dir in
+                    guard let s else { return }
+                    let k = vmode == .windows ? (dir > 0 ? "Home" : "End") : (dir > 0 ? "PageUp" : "PageDown")
+                    for m in ["ControlLeft", "AltLeft", "ShiftLeft"] { s.key(m, true) }
+                    s.key(k, true); s.key(k, false)
+                    for m in ["ShiftLeft", "AltLeft", "ControlLeft"] { s.key(m, false) }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+                }, onDouble: { toggleDikte() })
             }
         }
         .onDisappear {
@@ -172,15 +213,6 @@ struct ViewerScreen: View {
                     s.setOpt("screen.touchpad", !s.touchpad)
                 }
                 barButton(tr("Keyboard"), icon: "keyboard", selected: keyboard) { keyboard.toggle() }
-                // Dikte on the computer with this phone's microphone (Ctrl+Alt+Shift+M there, dikte-telefon):
-                // the first tap starts a take, the next stops it; the text lands where the cursor is.
-                barButton(tr("Dikte"), icon: dikteRec ? "mic.fill" : "mic", selected: dikteRec) {
-                    let mods = ["ControlLeft", "AltLeft", "ShiftLeft"]
-                    for k in mods { s.key(k, true) }
-                    s.key("KeyM", true); s.key("KeyM", false)
-                    for k in mods.reversed() { s.key(k, false) }
-                    dikteRec.toggle()
-                }
                 barButton(tr("Auto-rotate"), icon: autoRotate ? "arrow.triangle.2.circlepath" : "lock.rotation", selected: autoRotate) {
                     autoRotate.toggle()
                     if autoRotate { Orientation.free() } else { Orientation.lockAsNow() }
@@ -215,6 +247,16 @@ struct ViewerScreen: View {
         let w = DispatchWorkItem { bar = false }
         hide = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
+    }
+
+    private func toggleDikte() {
+        let s = core.screen
+        let mods = ["ControlLeft", "AltLeft", "ShiftLeft"]
+        for k in mods { s.key(k, true) }
+        s.key("KeyM", true); s.key("KeyM", false)
+        for k in mods.reversed() { s.key(k, false) }
+        dikteRec.toggle()
+        VolumeKeys.dikteHaptic(recording: dikteRec)
     }
 
     private func close() { if ui.cover == .viewer { ui.cover = nil } }
@@ -392,7 +434,7 @@ struct RemoteView: View {
 
 // The Remote page itself, full screen.
 struct RemoteScreen: View {
-    static let volumeModes: Set<String> = ["voice", "pad", "air"]
+    static let volumeModes: Set<String> = ["voice", "pad", "air", "present", "gamepad"]
     @EnvironmentObject var core: Core
     @EnvironmentObject var ui: AppUI
     let mode: String
@@ -421,8 +463,19 @@ struct RemoteScreen: View {
                 }
             }
             core.remote.attach(h, mode: mode)
-            // Voice typing, the touchpad and the air mouse: the volume buttons switch the computer's window (remote.js voiceSwitch).
-            if Self.volumeModes.contains(mode) { VolumeKeys.shared.start { [weak h] dir in h?.post(["t": "volkey", "dir": dir]) } }
+            // Volume buttons: configured in Settings (windows, terminals, or single-press Dikte).
+            if Self.volumeModes.contains(mode) {
+                let vmode = VolumeMode.current
+                if vmode == .dikte {
+                    VolumeKeys.shared.start { [weak h] _ in h?.post(["t": "volkey", "action": "dikte"]) }
+                } else {
+                    VolumeKeys.shared.start({ [weak h] dir in
+                        h?.post(["t": "volkey", "dir": dir, "scope": vmode.rawValue])
+                    }, onDouble: { [weak h] in
+                        h?.post(["t": "volkey", "action": "dikte"])
+                    })
+                }
+            }
             if mode == "gamepad" { Orientation.landscape() }
             Awake.hold("remote", true)
         }

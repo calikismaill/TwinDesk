@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var name = Store.shared.deviceName
     @State private var notifs: UNAuthorizationStatus = .notDetermined
     @AppStorage("appearance") private var appearance = Appearance.system.rawValue
+    @AppStorage("volume.mode") private var volumeMode = VolumeMode.windows.rawValue
 
     var body: some View {
         PageScroll(title: tr("General")) {
@@ -59,6 +60,21 @@ struct SettingsView: View {
                 }
                 .glassCard()
                 Text(tr("A page that’s off isn’t shown. Its feature keeps the switch on its own page.")).font(.caption).foregroundStyle(.secondary)
+
+                SectionTitle(text: tr("Ses tuşları"))
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker(tr("Ses tuşları"), selection: $volumeMode) {
+                        ForEach(VolumeMode.allCases) { m in Text(m.title).tag(m.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(volumeMode == VolumeMode.dikte.rawValue
+                         ? tr("Ses açma veya kısma tuşuna tek basış Dikte’yi başlatır/durdurur.")
+                         : volumeMode == VolumeMode.windows.rawValue
+                         ? tr("Tek basış açık pencereler arasında geçiş yapar. Çift basış Dikte’yi başlatır/durdurur.")
+                         : tr("Tek basış terminaller arasında geçiş yapar. Çift basış Dikte’yi başlatır/durdurur."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .glassCard()
 
                 SectionTitle(text: tr("Appearance"))
                 VStack(alignment: .leading, spacing: 10) {

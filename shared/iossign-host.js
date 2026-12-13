@@ -28,10 +28,15 @@ function create({ app, safeStorage, link, near, usbSerials, onChange }) {
   // Only a real system store counts: Linux's "basic_text" fallback is a fixed key, which is no vault.
   // Asked only when the vault is used (Keep a copy on): on a Mac, asking at all is a Keychain prompt,
   // so nothing here touches safeStorage while TwinDesk iPhone is off or keeps no copy.
+  const asyncOnly = typeof safeStorage.isEncryptionAvailable !== 'function' && typeof safeStorage.isAsyncEncryptionAvailable === 'function';
+  const badBackend = () => process.platform === 'linux' && safeStorage.getSelectedStorageBackend && safeStorage.getSelectedStorageBackend() === 'basic_text';
+  let asyncAvail = null;
+  let cachedText = '';
   const sealed = () => {
     try {
+      if (asyncOnly) return !badBackend() && asyncAvail !== false;
       if (!safeStorage.isEncryptionAvailable()) return false;
-      return !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend && safeStorage.getSelectedStorageBackend() === 'basic_text');
+      return !badBackend();
     } catch {
       return false;
     }
@@ -43,14 +48,30 @@ function create({ app, safeStorage, link, near, usbSerials, onChange }) {
   const vault = {
     get possible() {
       if (process.platform !== 'linux') return true;
+      if (asyncOnly) return !badBackend() && asyncAvail !== false;
       if (possibleSeen === undefined) possibleSeen = sealed();
       return possibleSeen;
     },
     exists: () => fs.existsSync(vaultFile), // no Keychain asked
     load() {
+      if (asyncOnly) return cachedText;
       try { return fs.existsSync(vaultFile) && sealed() ? safeStorage.decryptString(fs.readFileSync(vaultFile)) : ''; } catch { return ''; }
     },
     save(text) {
+      if (asyncOnly) {
+        cachedText = text || '';
+        try {
+          if (!text) return fs.rmSync(vaultFile, { force: true });
+          Promise.resolve(safeStorage.isAsyncEncryptionAvailable()).then((ok) => {
+            asyncAvail = !!ok;
+            if (!ok || badBackend()) return null;
+            return safeStorage.encryptStringAsync(text);
+          }).then((buf) => {
+            if (buf) fs.writeFileSync(vaultFile, buf, { mode: 0o600 });
+          }).catch(() => {});
+        } catch {}
+        return;
+      }
       try {
         if (!text) return fs.rmSync(vaultFile, { force: true });
         if (sealed()) fs.writeFileSync(vaultFile, safeStorage.encryptString(text), { mode: 0o600 });
@@ -73,6 +94,26 @@ function create({ app, safeStorage, link, near, usbSerials, onChange }) {
   });
   sign.on('change', onChange);
   if (seed) sign.once('handed', () => { try { fs.rmSync(seedFile, { force: true }); } catch {} });
+  if (asyncOnly) {
+    (async () => {
+      try {
+        const ok = await safeStorage.isAsyncEncryptionAvailable();
+        asyncAvail = !!ok;
+        if (ok && !badBackend() && fs.existsSync(vaultFile)) {
+          const r = await safeStorage.decryptStringAsync(fs.readFileSync(vaultFile));
+          const text = typeof r === 'string' ? r : (r && typeof r.result === 'string' ? r.result : '');
+          if (text) {
+            cachedText = text;
+            sign._kept = null;
+            if (r && r.shouldReEncrypt) vault.save(text);
+          }
+        }
+      } catch (e) {
+        console.log('[iossign] async vault load failed:', e && e.message);
+      }
+      if (onChange) onChange();
+    })();
+  }
   return sign;
 }
 
